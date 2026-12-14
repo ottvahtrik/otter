@@ -43,8 +43,9 @@
 #' Without a numbered title, all page header lines are returned.
 #'
 #' @section Split tables:
-#' Split labels are moved from the title to a new first column, `group`, so each
-#' row keeps its label. They are found in two ways.
+#' By default, split labels stay in the `"title"` attribute. With
+#' `group_column = TRUE`, they are moved from the title to a new first column,
+#' `group`, so each row keeps its label. They are found in two ways.
 #'
 #' A left-aligned line below a centred title (such as `r2rtf::rtf_subline()`
 #' below `rtf_title()`) is a split label. This also works for a single table, and
@@ -67,8 +68,9 @@
 #' @section Figures:
 #' A file with a picture and no table gives an empty data frame (with a warning)
 #' that still has the `"title"` and `"footnotes"` attributes. Text before the
-#' picture is the title, and text after it is the footnotes. Split labels are in
-#' the `"group"` attribute, because there are no rows.
+#' picture is the title, and text after it is the footnotes. With
+#' `group_column = TRUE`, split labels are in the `"group"` attribute, because
+#' there are no rows.
 #'
 #' @section Limitations:
 #' `rtf_to_df()` reads the text of the table cells. It does not read the
@@ -139,9 +141,12 @@
 #'   **Default:** `FALSE`
 #' @param empty_as_na Logical scalar. If `TRUE`, empty cells are returned as
 #'   `NA` instead of `""`. Column names are not affected. **Default:** `FALSE`
+#' @param group_column Logical scalar. If `TRUE`, split labels are returned in a
+#'   first column `group` instead of the `"title"` attribute (see the *Split
+#'   tables* section). **Default:** `FALSE`
 #'
 #' @return A `data.frame` with one row per body row and one column per cell, plus
-#'   a first column `group` for split tables (see the *Split tables* section). All
+#'   a first column `group` for split tables when `group_column = TRUE`. All
 #'   values are character strings; empty cells are returned as `""`, or as `NA`
 #'   when `empty_as_na = TRUE`. Column names are `V1`, `V2`, ... unless
 #'   `include_header = TRUE`. The `"title"` and `"footnotes"` attributes hold
@@ -168,7 +173,8 @@ rtf_to_df <- function(path,
                       encoding = "UTF-8",
                       table_index = NULL,
                       drop_empty_rows = FALSE,
-                      empty_as_na = FALSE) {
+                      empty_as_na = FALSE,
+                      group_column = FALSE) {
   if (!is.character(path) || length(path) != 1L) {
     stop("`path` must be a single character string.", call. = FALSE)
   }
@@ -196,6 +202,9 @@ rtf_to_df <- function(path,
   if (!is.logical(empty_as_na) || length(empty_as_na) != 1L || is.na(empty_as_na)) {
     stop("`empty_as_na` must be TRUE or FALSE.", call. = FALSE)
   }
+  if (!is.logical(group_column) || length(group_column) != 1L || is.na(group_column)) {
+    stop("`group_column` must be TRUE or FALSE.", call. = FALSE)
+  }
 
   rtf_text <- paste(
     readLines(path, encoding = encoding, warn = FALSE),
@@ -208,7 +217,7 @@ rtf_to_df <- function(path,
 
   hex_encoding <- detect_ansicpg(rtf_text)
   tokens <- rtf_tokenize(rtf_text)
-  extracted <- rtf_extract_tables(tokens, hex_encoding = hex_encoding)
+  extracted <- rtf_extract_tables(tokens, hex_encoding = hex_encoding, split_labels = group_column)
 
   if (!is.null(table_index)) {
     ti <- as.integer(table_index)

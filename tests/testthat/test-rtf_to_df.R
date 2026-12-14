@@ -465,12 +465,12 @@ test_that("split labels move from the title to a group column", {
     "\\sect", head_of("Gastro"), hdr, rtf_row("Nausea", "2"), rtf_row("Vomiting", "1")
   ))
 
-  df <- rtf_to_df(f, include_header = TRUE)
+  df <- rtf_to_df(f, include_header = TRUE, group_column = TRUE)
   expect_equal(names(df), c("group", "Term", "N"))
   expect_equal(df$group, c("Cardiac", "Gastro", "Gastro"))
   expect_equal(attr(df, "title"), c("Table 1 AE", "Safety Population"))
 
-  t2 <- rtf_to_df(f, table_index = 2L)
+  t2 <- rtf_to_df(f, table_index = 2L, group_column = TRUE)
   expect_equal(names(t2), c("group", "V1", "V2"))
   expect_equal(t2$group, c("Gastro", "Gastro"))
   expect_equal(attr(t2, "title"), c("Table 1 AE", "Safety Population"))
@@ -478,7 +478,7 @@ test_that("split labels move from the title to a group column", {
 
 test_that("tables with different numbered titles get no group column", {
   path <- system.file("extdata", "example_ae_tables.rtf", package = "otter")
-  expect_false("group" %in% names(rtf_to_df(path, table_index = 1L)))
+  expect_false("group" %in% names(rtf_to_df(path, table_index = 1L, group_column = TRUE)))
 })
 
 test_that("title lines that end differently keep their shared start in the title", {
@@ -488,16 +488,16 @@ test_that("title lines that end differently keep their shared start in the title
     rtf_tmp(paste0(head_of(first), hdr, rtf_row("x", "1"), "\\sect", head_of(second), hdr, rtf_row("y", "2")))
   }
 
-  df <- rtf_to_df(two_parts(c("Table 1 AE", "Organ Class: Cardiac disorders"), c("Table 1 AE", "Organ Class: Eye")))
+  df <- rtf_to_df(two_parts(c("Table 1 AE", "Organ Class: Cardiac disorders"), c("Table 1 AE", "Organ Class: Eye")), group_column = TRUE)
   expect_equal(df$group, c("Cardiac disorders", "Eye"))
   expect_equal(attr(df, "title"), c("Table 1 AE", "Organ Class"))
 
-  df <- rtf_to_df(two_parts("Table 14.3.1 Adverse Events - Cardiac", "Table 14.3.1 Adverse Events - Eye"))
+  df <- rtf_to_df(two_parts("Table 14.3.1 Adverse Events - Cardiac", "Table 14.3.1 Adverse Events - Eye"), group_column = TRUE)
   expect_equal(df$group, c("Cardiac", "Eye"))
   expect_equal(attr(df, "title"), "Table 14.3.1 Adverse Events")
 
   # Same number, but nothing to cut: the titles are left as they are.
-  df <- rtf_to_df(two_parts("Table 1 Demography", "Table 1 Exposure"))
+  df <- rtf_to_df(two_parts("Table 1 Demography", "Table 1 Exposure"), group_column = TRUE)
   expect_false("group" %in% names(df))
 })
 
@@ -507,17 +507,17 @@ test_that("left-aligned lines below a centred numbered title move to the group c
   centred <- paste0(line("Table 1 AE", "qc"), line("Safety Population", "qc"))
 
   f <- rtf_tmp(paste0(centred, line("Organ Class: Eye", "ql"), body))
-  df <- rtf_to_df(f)
+  df <- rtf_to_df(f, group_column = TRUE)
   expect_equal(df$group, "Organ Class: Eye")
   expect_equal(attr(df, "title"), c("Table 1 AE", "Safety Population"))
 
   # The same in a page header.
   f <- rtf_tmp(paste0("{\\header ", centred, line("Eye", "ql"), "}", body))
-  expect_equal(rtf_to_df(f)$group, "Eye")
+  expect_equal(rtf_to_df(f, group_column = TRUE)$group, "Eye")
 
   # A left-aligned title leaves left-aligned lines where they are.
   f <- rtf_tmp(paste0(line("Table 1 AE", "ql"), line("Eye", "ql"), body))
-  df <- rtf_to_df(f)
+  df <- rtf_to_df(f, group_column = TRUE)
   expect_false("group" %in% names(df))
   expect_equal(attr(df, "title"), c("Table 1 AE", "Eye"))
 })
@@ -525,14 +525,14 @@ test_that("left-aligned lines below a centred numbered title move to the group c
 test_that("alignment also separates a title without a number", {
   line <- function(x, q) paste0("{\\pard\\", q, " ", x, "\\par}")
   header <- paste0(line("Sponsor", "ql"), line("Draft", "qr"), line("Adverse Events", "qc"), line("Eye", "ql"))
-  df <- rtf_to_df(rtf_tmp(paste0("{\\header ", header, "}", rtf_row("x", "1"))))
+  df <- rtf_to_df(rtf_tmp(paste0("{\\header ", header, "}", rtf_row("x", "1"))), group_column = TRUE)
   expect_equal(attr(df, "title"), "Adverse Events")
   expect_equal(df$group, "Eye")
 })
 
 test_that("without a title number, the lines that all tables share are the title", {
   part <- function(label) paste0("\\pard\\qc Adverse Events\\par\\pard\\qc ", label, "\\par ", rtf_row("x", "1"))
-  df <- rtf_to_df(rtf_tmp(paste0(part("Cardiac"), part("Eye"))))
+  df <- rtf_to_df(rtf_tmp(paste0(part("Cardiac"), part("Eye"))), group_column = TRUE)
   expect_equal(df$group, c("Cardiac", "Eye"))
   expect_equal(attr(df, "title"), "Adverse Events")
 })
@@ -543,9 +543,51 @@ test_that("a figure has a title and footnotes without a table body", {
   picture <- "{\\pard\\qc{\\*\\shppict{\\pict\\pngblip 89504e47}}\\par}"
   for (line in list(text, cell)) {
     f <- rtf_tmp(paste0(line("Figure 1 Change", "qc"), line("Eye", "ql"), picture, line("Note", "ql")))
-    expect_warning(df <- rtf_to_df(f), "No table body rows")
+    expect_warning(df <- rtf_to_df(f, group_column = TRUE), "No table body rows")
     expect_equal(attr(df, "title"), "Figure 1 Change")
     expect_equal(attr(df, "footnotes"), "Note")
     expect_equal(attr(df, "group"), "Eye")
   }
+})
+
+test_that("a footnote stays a footnote when one-cell rows outnumber data rows", {
+  header <- sub("\\trowd", "\\trowd\\trhdr", rtf_row("Treatment", "N"), fixed = TRUE)
+  one <- function(x) paste0("\\trowd\\cellx2000\\pard\\intbl ", x, "\\cell \\row")
+  f <- rtf_tmp(paste0(
+    header, one("Male"), rtf_row("Placebo", "5"), one("Female"), rtf_row("Drug", "6"), one("Note")
+  ))
+  df <- rtf_to_df(f, include_header = TRUE)
+  expect_equal(df$Treatment, c("Male", "Placebo", "Female", "Drug"))
+  expect_equal(df$N, c("", "5", "", "6"))
+  expect_equal(attr(df, "footnotes"), "Note")
+})
+
+test_that("a one-column table keeps its width when one row has two cells", {
+  header <- sub("\\trowd", "\\trowd\\trhdr", rtf_row("Term"), fixed = TRUE)
+  f <- rtf_tmp(paste0(header, rtf_row("a"), rtf_row("b"), rtf_row("Program", "Date")))
+  df <- rtf_to_df(f, include_header = TRUE)
+  expect_equal(names(df), "Term")
+  expect_equal(df$Term, c("a", "b"))
+})
+
+test_that("by default, split labels stay in the title and there is no group column", {
+  line <- function(x, q) paste0("{\\pard\\", q, " ", x, "\\par}")
+  part <- function(label) paste0(line("Table 1 AE", "qc"), line(label, "ql"), rtf_row("x", "1"))
+  f <- rtf_tmp(paste0(part("Cardiac"), part("Eye")))
+
+  df <- rtf_to_df(f)
+  expect_equal(names(df), c("V1", "V2"))
+  expect_equal(attr(df, "title"), c("Table 1 AE", "Cardiac", "Eye"))
+  expect_equal(attr(rtf_to_df(f, table_index = 2L), "title"), c("Table 1 AE", "Eye"))
+
+  expect_error(rtf_to_df(f, group_column = NA), "`group_column` must be TRUE or FALSE")
+})
+
+test_that("by default, a figure keeps split labels in the title", {
+  line <- function(x, q) paste0("{\\pard\\", q, " ", x, "\\par}")
+  picture <- "{\\pard\\qc{\\*\\shppict{\\pict\\pngblip 89504e47}}\\par}"
+  f <- rtf_tmp(paste0(line("Figure 1 Change", "qc"), line("Eye", "ql"), picture))
+  expect_warning(df <- rtf_to_df(f), "No table body rows")
+  expect_equal(attr(df, "title"), c("Figure 1 Change", "Eye"))
+  expect_null(attr(df, "group"))
 })

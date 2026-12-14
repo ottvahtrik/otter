@@ -69,16 +69,17 @@ split_stem <- function(lines) {
 
 # A title is often centred, with other lines left-aligned. The title starts at
 # the numbered line, or else at the first centred line. Left-aligned lines below
-# it are split labels and move to the table's `labels`. Lines above it that are
-# not centred are running header lines and are dropped.
-move_left_labels <- function(tables, centred, left) {
+# it are split labels and move to the table's `labels` when `split_labels` is
+# TRUE. Lines above it that are not centred are running header lines and are
+# dropped.
+move_left_labels <- function(tables, centred, left, split_labels) {
   lapply(tables, function(tb) {
     first <- which(is_numbered_title(tb$title))[1L]
     if (is.na(first)) first <- which(tb$title %in% centred)[1L]
     if (is.na(first) || !tb$title[[first]] %in% centred) {
       return(tb)
     }
-    own <- seq_along(tb$title) > first & tb$title %in% setdiff(left, centred)
+    own <- split_labels & seq_along(tb$title) > first & tb$title %in% setdiff(left, centred)
     tb$labels <- tb$title[own & !is_continued_line(tb$title)]
     above <- seq_along(tb$title) < first & !tb$title %in% centred
     tb$title <- tb$title[!own & !above]
@@ -173,6 +174,8 @@ drop_running_header <- function(header_lines, body_lines = character(0)) {
 #' @param tokens Character vector from [rtf_tokenize()].
 #' @param hex_encoding iconv-compatible encoding used to decode `\'XX` hex
 #'   escapes. Detected from `\ansicpgN` by `detect_ansicpg()`. **Default:** `"CP1252"`.
+#' @param split_labels Logical scalar. If `TRUE`, split labels are moved from the
+#'   titles to the `labels` of each table. **Default:** `FALSE`
 #' @return A list with:
 #'   * `header_rows` / `body_rows`: lists of character vectors (one per row;
 #'     one element per cell) with all tables merged.
@@ -180,7 +183,7 @@ drop_running_header <- function(header_lines, body_lines = character(0)) {
 #'   * `all_tables`: list of per-table
 #'     `list(header_rows, body_rows, title, footnotes)`.
 #' @keywords internal
-rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
+rtf_extract_tables <- function(tokens, hex_encoding = "CP1252", split_labels = FALSE) {
   n <- length(tokens)
 
   # --- state ---
@@ -688,7 +691,9 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
       after <- text[order_pos][!is_before[order_pos]]
     }
     figure <- list(list(title = drop_running_header(header_lines, before)))
-    figure <- move_split_labels(move_left_labels(figure, centred_lines, left_lines))[[1L]]
+    figure <- move_left_labels(figure, centred_lines, left_lines, split_labels)
+    if (split_labels) figure <- move_split_labels(figure)
+    figure <- figure[[1L]]
     return(list(
       header_rows = list(), body_rows = list(),
       title = figure$title, footnotes = unique(c(after, footer_lines)),
@@ -790,6 +795,11 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
     if (length(non_hdr) == 0L) {
       return(list(header_idx = idx[hdr_flags], body_idx = integer(0)))
     }
+    # Under a header with several columns, one-cell rows (group labels,
+    # footnotes) do not count, even when they outnumber the data rows.
+    if (any(cell_counts[hdr_flags] > 1L) && any(non_hdr > 1L)) {
+      non_hdr <- non_hdr[non_hdr > 1L]
+    }
     freq_table <- table(non_hdr)
     max_freq <- max(freq_table)
     candidates <- as.integer(names(freq_table)[freq_table == max_freq])
@@ -875,8 +885,8 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
     )
   }
 
-  all_tables <- move_left_labels(all_tables, centred_lines, left_lines)
-  all_tables <- move_split_labels(all_tables)
+  all_tables <- move_left_labels(all_tables, centred_lines, left_lines, split_labels)
+  if (split_labels) all_tables <- move_split_labels(all_tables)
   all_tables <- lapply(all_tables, function(tb) {
     if (length(tb$labels) > 0L) {
       tb$body_rows <- lapply(tb$body_rows, `attr<-`, "label", paste(tb$labels, collapse = " "))

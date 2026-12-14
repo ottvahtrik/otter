@@ -4,13 +4,16 @@
 \alias{rtf_extract_tables}
 \title{Extract table rows, titles and footnotes from a tokenized RTF stream}
 \usage{
-rtf_extract_tables(tokens, hex_encoding = "CP1252")
+rtf_extract_tables(tokens, hex_encoding = "CP1252", split_labels = FALSE)
 }
 \arguments{
 \item{tokens}{Character vector from \code{\link[=rtf_tokenize]{rtf_tokenize()}}.}
 
 \item{hex_encoding}{iconv-compatible encoding used to decode \verb{\\'XX} hex
 escapes. Detected from \verb{\\ansicpgN} by \code{detect_ansicpg()}. \strong{Default:} \code{"CP1252"}.}
+
+\item{split_labels}{Logical scalar. If \code{TRUE}, split labels are moved from the
+titles to the \code{labels} of each table. \strong{Default:} \code{FALSE}}
 }
 \value{
 A list with:

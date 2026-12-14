@@ -11,7 +11,8 @@ rtf_to_df(
   encoding = "UTF-8",
   table_index = NULL,
   drop_empty_rows = FALSE,
-  empty_as_na = FALSE
+  empty_as_na = FALSE,
+  group_column = FALSE
 )
 }
 \arguments{
@@ -44,10 +45,14 @@ preserve blank rows and the row positions of the original table.
 
 \item{empty_as_na}{Logical scalar. If \code{TRUE}, empty cells are returned as
 \code{NA} instead of \code{""}. Column names are not affected. \strong{Default:} \code{FALSE}}
+
+\item{group_column}{Logical scalar. If \code{TRUE}, split labels are returned in a
+first column \code{group} instead of the \code{"title"} attribute (see the \emph{Split
+tables} section). \strong{Default:} \code{FALSE}}
 }
 \value{
 A \code{data.frame} with one row per body row and one column per cell, plus
-a first column \code{group} for split tables (see the \emph{Split tables} section). All
+a first column \code{group} for split tables when \code{group_column = TRUE}. All
 values are character strings; empty cells are returned as \code{""}, or as \code{NA}
 when \code{empty_as_na = TRUE}. Column names are \code{V1}, \code{V2}, ... unless
 \code{include_header = TRUE}. The \code{"title"} and \code{"footnotes"} attributes hold
@@ -103,8 +108,9 @@ Without a numbered title, all page header lines are returned.
 
 \section{Split tables}{
 
-Split labels are moved from the title to a new first column, \code{group}, so each
-row keeps its label. They are found in two ways.
+By default, split labels stay in the \code{"title"} attribute. With
+\code{group_column = TRUE}, they are moved from the title to a new first column,
+\code{group}, so each row keeps its label. They are found in two ways.
 
 A left-aligned line below a centred title (such as \code{r2rtf::rtf_subline()}
 below \code{rtf_title()}) is a split label. This also works for a single table, and
@@ -129,8 +135,9 @@ words.
 
 A file with a picture and no table gives an empty data frame (with a warning)
 that still has the \code{"title"} and \code{"footnotes"} attributes. Text before the
-picture is the title, and text after it is the footnotes. Split labels are in
-the \code{"group"} attribute, because there are no rows.
+picture is the title, and text after it is the footnotes. With
+\code{group_column = TRUE}, split labels are in the \code{"group"} attribute, because
+there are no rows.
 }
 
 \section{Limitations}{
