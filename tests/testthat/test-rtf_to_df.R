@@ -521,3 +521,31 @@ test_that("left-aligned lines below a centred numbered title move to the group c
   expect_false("group" %in% names(df))
   expect_equal(attr(df, "title"), c("Table 1 AE", "Eye"))
 })
+
+test_that("alignment also separates a title without a number", {
+  line <- function(x, q) paste0("{\\pard\\", q, " ", x, "\\par}")
+  header <- paste0(line("Sponsor", "ql"), line("Draft", "qr"), line("Adverse Events", "qc"), line("Eye", "ql"))
+  df <- rtf_to_df(rtf_tmp(paste0("{\\header ", header, "}", rtf_row("x", "1"))))
+  expect_equal(attr(df, "title"), "Adverse Events")
+  expect_equal(df$group, "Eye")
+})
+
+test_that("without a title number, the lines that all tables share are the title", {
+  part <- function(label) paste0("\\pard\\qc Adverse Events\\par\\pard\\qc ", label, "\\par ", rtf_row("x", "1"))
+  df <- rtf_to_df(rtf_tmp(paste0(part("Cardiac"), part("Eye"))))
+  expect_equal(df$group, c("Cardiac", "Eye"))
+  expect_equal(attr(df, "title"), "Adverse Events")
+})
+
+test_that("a figure has a title and footnotes without a table body", {
+  text <- function(x, q) paste0("{\\pard\\", q, " ", x, "\\par}")
+  cell <- function(x, q) paste0("\\trowd\\cellx9000\\pard\\intbl\\", q, "{", x, "\\cell}{\\row}")
+  picture <- "{\\pard\\qc{\\*\\shppict{\\pict\\pngblip 89504e47}}\\par}"
+  for (line in list(text, cell)) {
+    f <- rtf_tmp(paste0(line("Figure 1 Change", "qc"), line("Eye", "ql"), picture, line("Note", "ql")))
+    expect_warning(df <- rtf_to_df(f), "No table body rows")
+    expect_equal(attr(df, "title"), "Figure 1 Change")
+    expect_equal(attr(df, "footnotes"), "Note")
+    expect_equal(attr(df, "group"), "Eye")
+  }
+})

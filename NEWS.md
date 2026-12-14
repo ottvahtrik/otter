@@ -7,7 +7,9 @@
     table, page headers and footers, and single-cell rows. With `table_index`, you get the selected table's own.
   * Leaves page header lines above a numbered title ("Table 14.1.1"), such as the sponsor or protocol, out of `"title"`.
   * Puts the labels of a split table, such as the adverse event type, in a first column `group`, not in `"title"`.
-  * Treats left-aligned lines below a centred, numbered title as such labels, also when there is only one table.
+  * Keeps the lines that all parts share as the title, also when the title has no number.
+  * Uses alignment too: below a centred title, left-aligned lines are labels. Above it, they are left out.
+  * Returns the title and footnotes of figures, which have no table body. Split labels are in the `"group"` attribute.
   * New `drop_empty_rows` argument removes rows where every cell is empty, such as blank spacer rows. It is `FALSE` by
     default.
   * New `empty_as_na` argument returns empty cells as `NA`. It is `FALSE` by default, so they stay `""`.

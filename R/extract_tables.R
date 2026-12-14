@@ -67,17 +67,21 @@ split_stem <- function(lines) {
   list(stem = stem, rest = rest)
 }
 
-# A split label is often left-aligned below a centred title. Lines like that
-# below the numbered title line move from the title to the table's `labels`.
+# A title is often centred, with other lines left-aligned. The title starts at
+# the numbered line, or else at the first centred line. Left-aligned lines below
+# it are split labels and move to the table's `labels`. Lines above it that are
+# not centred are running header lines and are dropped.
 move_left_labels <- function(tables, centred, left) {
   lapply(tables, function(tb) {
     first <- which(is_numbered_title(tb$title))[1L]
+    if (is.na(first)) first <- which(tb$title %in% centred)[1L]
     if (is.na(first) || !tb$title[[first]] %in% centred) {
       return(tb)
     }
     own <- seq_along(tb$title) > first & tb$title %in% setdiff(left, centred)
     tb$labels <- tb$title[own & !is_continued_line(tb$title)]
-    tb$title <- tb$title[!own]
+    above <- seq_along(tb$title) < first & !tb$title %in% centred
+    tb$title <- tb$title[!own & !above]
     tb
   })
 }
@@ -88,7 +92,7 @@ is_continued_line <- function(x) {
 
 # One output can be split into several tables, for example by type of adverse
 # event, with the split label among the title lines. Tables that share a
-# title number ("Table 14.3.1") are compared: lines found in all of them stay in
+# title number ("Table 14.3.1"), and tables without any number, are compared: lines found in all of them stay in
 # the title, the other lines move to the table's `labels`.
 # Of a line that only ends differently, the shared start stays in the title.
 move_split_labels <- function(tables) {
@@ -96,8 +100,8 @@ move_split_labels <- function(tables) {
     words <- strsplit(tb$title[is_numbered_title(tb$title)][1L], "[[:space:]]+")[[1L]]
     tolower(sub("[:.,-]+$", "", paste(words[1:2], collapse = " ")))
   }, character(1L))
-  key[!vapply(tables, function(tb) any(is_numbered_title(tb$title)), logical(1L))] <- NA
-  for (k in unique(key[!is.na(key)])) {
+  key[!vapply(tables, function(tb) any(is_numbered_title(tb$title)), logical(1L))] <- ""
+  for (k in unique(key)) {
     part <- which(key %in% k)
     if (length(part) < 2L) next
     titles <- lapply(tables[part], `[[`, "title")
@@ -122,7 +126,8 @@ move_split_labels <- function(tables) {
     }
     # Different numbered lines with no shared start are different outputs.
     numbered <- unlist(own)[is_numbered_title(unlist(own))]
-    if (length(numbered) > 0L) next
+    # Tables with no line in common are different outputs, too.
+    if (length(numbered) > 0L || length(c(common, stems)) == 0L) next
     for (p in seq_along(part)) {
       i <- part[[p]]
       tables[[i]]$title <- unique(titles[[p]][titles[[p]] %in% c(common, stems)])
@@ -233,6 +238,11 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
   centred_lines <- character(0)
   left_lines <- character(0)
   hf_start <- 1L # first element of hf_parts in the current header paragraph
+
+  # --- pictures (figures) ---
+  # For each page with a picture: lines and rows completed before the picture.
+  pict_para <- list()
+  pict_row <- list()
 
   # --- unicode handling ---
   uc_skip <- 1L
@@ -481,6 +491,15 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
     }
     prev_open_brace <- FALSE
 
+    if (hf_depth < 0L && trimmed %in% c("\\pict", "\\shppict")) {
+      if (state == "OUTSIDE") flush_para()
+      key <- as.character(page_no)
+      if (is.null(pict_para[[key]])) {
+        pict_para[[key]] <- length(para_text)
+        pict_row[[key]] <- length(all_rows)
+      }
+    }
+
     if (trimmed == "\\*") {
       # {\*\dest ...}: skip the group that was just opened
       if (skip_depth < 0L) skip_depth <- group_depth
@@ -643,10 +662,37 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
   footer_lines <- unique(footer_lines)
 
   n_rows <- length(all_rows)
-  if (n_rows == 0L) {
+  # A figure is a picture with no table around it: no row has two cells or
+  # more. Its title is the text before the picture, its footnotes the text after.
+  is_figure <- length(pict_para) > 0L && all(row_cell_counts <= 1L)
+
+  if (n_rows == 0L || is_figure) {
+    before <- character(0)
+    after <- character(0)
+    if (is_figure) {
+      cells <- lapply(all_rows, function(r) text_to_lines(as.character(unlist(r))))
+      text <- c(para_text, unlist(cells))
+      pos <- c(para_after_row + 0.5, rep(seq_len(n_rows), lengths(cells)))
+      page <- as.character(c(para_page, rep(row_pages, lengths(cells))))
+      # Position of the page's picture; text on a page without one is title.
+      cut <- vapply(page, function(p) {
+        if (is.null(pict_row[[p]])) Inf else pict_row[[p]] + 0.5
+      }, numeric(1L))
+      is_before <- pos < cut
+      # A line in the same gap as the picture: compare with the line count.
+      para <- seq_along(para_text)
+      tie <- which(pos[para] == cut[para])
+      is_before[tie] <- tie <= unlist(pict_para[page[tie]])
+      order_pos <- order(pos)
+      before <- text[order_pos][is_before[order_pos]]
+      after <- text[order_pos][!is_before[order_pos]]
+    }
+    figure <- list(list(title = drop_running_header(header_lines, before)))
+    figure <- move_split_labels(move_left_labels(figure, centred_lines, left_lines))[[1L]]
     return(list(
       header_rows = list(), body_rows = list(),
-      title = drop_running_header(header_lines), footnotes = footer_lines,
+      title = figure$title, footnotes = unique(c(after, footer_lines)),
+      labels = figure$labels,
       all_tables = list()
     ))
   }
