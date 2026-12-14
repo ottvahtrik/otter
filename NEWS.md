@@ -1,4 +1,4 @@
-# otter 0.1.1
+# otter 0.1.1.9000
 
 ## New features
 
@@ -6,6 +6,7 @@
   * Returns the table's title and footnotes as the `"title"` and `"footnotes"` attributes, read from the text around the
     table, page headers and footers, and single-cell rows. With `table_index`, you get the selected table's own.
   * Leaves page header lines above a numbered title ("Table 14.1.1"), such as the sponsor or protocol, out of `"title"`.
+  * Puts the labels of a split table, such as the adverse event type, in a first column `group`, not in `"title"`.
   * New `drop_empty_rows` argument removes rows where every cell is empty, such as blank spacer rows. It is `FALSE` by
     default.
   * New `empty_as_na` argument returns empty cells as `NA`. It is `FALSE` by default, so they stay `""`.

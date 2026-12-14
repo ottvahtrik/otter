@@ -1,6 +1,6 @@
 Package: otter
 Title: Ott's Utility Functions
-Version: 0.1.1
+Version: 0.1.1.9000
 Authors@R: 
     person("Ott", "Vahtrik", , "ott.vahtrik@gmail.com", role = c("aut", "cre"))
 Description: A growing collection of personal utility functions.

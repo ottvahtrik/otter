@@ -46,7 +46,8 @@ preserve blank rows and the row positions of the original table.
 \code{NA} instead of \code{""}. Column names are not affected. \strong{Default:} \code{FALSE}}
 }
 \value{
-A \code{data.frame} with one row per body row and one column per cell. All
+A \code{data.frame} with one row per body row and one column per cell, plus
+a first column \code{group} for split tables (see the \emph{Split tables} section). All
 values are character strings; empty cells are returned as \code{""}, or as \code{NA}
 when \code{empty_as_na = TRUE}. Column names are \code{V1}, \code{V2}, ... unless
 \code{include_header = TRUE}. The \code{"title"} and \code{"footnotes"} attributes hold
@@ -98,6 +99,16 @@ Page headers can hold other lines above the title, such as the sponsor or
 the protocol. When the title is numbered ("Table 14.1.1", "Listing 2",
 "Figure 3", "Appendix A1"), the page header lines above it are left out.
 Without a numbered title, all page header lines are returned.
+}
+
+\section{Split tables}{
+
+One output can be split into several tables, for example by type of adverse
+event, with a split label next to the title. When two or more tables share
+the same numbered title line, title lines found in all of them stay in the
+\code{"title"} attribute. The other lines are moved to a new first column,
+\code{group}, so each row keeps its label. This also applies with \code{table_index}.
+Without a shared numbered title, no column is added.
 }
 
 \section{Limitations}{

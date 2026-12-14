@@ -35,18 +35,47 @@ text_to_lines <- function(text, bare = FALSE) {
   lines[nzchar(lines) & !is_page_number_line(lines, bare)]
 }
 
+# A title line that numbers the output, such as "Table 14.1.1 ...".
+is_numbered_title <- function(x) {
+  pat <- "^(table|listing|figure|appendix)\\s+([a-z][.-]?)?[0-9]"
+  grepl(pat, x, ignore.case = TRUE, perl = TRUE)
+}
+
+# One output can be split into several tables, for example by type of adverse
+# event, with the split label among the title lines. Tables that share a
+# numbered title line are compared: lines found in all of them stay in the
+# title, the other lines move to the "label" attribute of each body row.
+move_split_labels <- function(tables) {
+  key <- vapply(tables, function(tb) {
+    tb$title[is_numbered_title(tb$title)][1L]
+  }, character(1L))
+  for (k in unique(key[!is.na(key)])) {
+    part <- which(key %in% k)
+    if (length(part) < 2L) next
+    common <- Reduce(intersect, lapply(tables[part], `[[`, "title"))
+    for (i in part) {
+      own <- setdiff(tables[[i]]$title, common)
+      continued <- "^\\(?cont(inued|'d|\\.)?\\)?$"
+      own <- own[!grepl(continued, own, ignore.case = TRUE, perl = TRUE)]
+      tables[[i]]$title <- tables[[i]]$title[tables[[i]]$title %in% common]
+      if (length(own) == 0L) next
+      label <- paste(own, collapse = " ")
+      tables[[i]]$body_rows <- lapply(tables[[i]]$body_rows, `attr<-`, "label", label)
+    }
+  }
+  tables
+}
+
 # Page headers often start with running lines (sponsor, protocol, status) above
 # the real title. When a title line is numbered ("Table 14.1.1 ..."), drop the
 # page header lines above it. Without a numbered line nothing can be told apart,
 # so all lines are kept. `body_lines` (title lines from outside the page header)
 # are always kept.
 drop_running_header <- function(header_lines, body_lines = character(0)) {
-  pat <- "^(table|listing|figure|appendix)\\s+([a-z][.-]?)?[0-9]"
-  is_numbered <- function(x) grepl(pat, x, ignore.case = TRUE, perl = TRUE)
-  first <- which(is_numbered(header_lines))
+  first <- which(is_numbered_title(header_lines))
   if (length(first) > 0L) {
     header_lines <- header_lines[first[[1L]]:length(header_lines)]
-  } else if (any(is_numbered(body_lines))) {
+  } else if (any(is_numbered_title(body_lines))) {
     header_lines <- character(0)
   }
   unique(c(header_lines, body_lines))
@@ -704,6 +733,8 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
       ))
     )
   }
+
+  all_tables <- move_split_labels(all_tables)
 
   # Global result (all tables merged) -- used when table_index is NULL.
   # Tables are merged when they have the same column count; tables with a

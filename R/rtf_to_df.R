@@ -42,6 +42,14 @@
 #' "Figure 3", "Appendix A1"), the page header lines above it are left out.
 #' Without a numbered title, all page header lines are returned.
 #'
+#' @section Split tables:
+#' One output can be split into several tables, for example by type of adverse
+#' event, with a split label next to the title. When two or more tables share
+#' the same numbered title line, title lines found in all of them stay in the
+#' `"title"` attribute. The other lines are moved to a new first column,
+#' `group`, so each row keeps its label. This also applies with `table_index`.
+#' Without a shared numbered title, no column is added.
+#'
 #' @section Limitations:
 #' `rtf_to_df()` reads the text of the table cells. It does not read the
 #' layout or the formatting. Keep these points in mind:
@@ -112,7 +120,8 @@
 #' @param empty_as_na Logical scalar. If `TRUE`, empty cells are returned as
 #'   `NA` instead of `""`. Column names are not affected. **Default:** `FALSE`
 #'
-#' @return A `data.frame` with one row per body row and one column per cell. All
+#' @return A `data.frame` with one row per body row and one column per cell, plus
+#'   a first column `group` for split tables (see the *Split tables* section). All
 #'   values are character strings; empty cells are returned as `""`, or as `NA`
 #'   when `empty_as_na = TRUE`. Column names are `V1`, `V2`, ... unless
 #'   `include_header = TRUE`. The `"title"` and `"footnotes"` attributes hold
@@ -297,6 +306,18 @@ rtf_to_df <- function(path,
   }
 
   names(df) <- col_names
+
+  # Split labels (see move_split_labels()) become the first column.
+  labels <- vapply(body_rows, function(r) {
+    label <- attr(r, "label")
+    if (is.null(label)) "" else label
+  }, character(1L))
+  if (any(nzchar(labels))) {
+    if (empty_as_na) labels[!nzchar(labels)] <- NA_character_
+    df <- cbind(group = labels, df, stringsAsFactors = FALSE)
+    names(df) <- make.unique(names(df), sep = "_")
+  }
+
   add_title_footnotes(df, title, footnotes)
 }
 

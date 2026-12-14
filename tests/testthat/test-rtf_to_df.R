@@ -454,3 +454,29 @@ test_that("empty cells stay empty by default and become NA with empty_as_na", {
 
   expect_error(rtf_to_df(f, empty_as_na = NA), "`empty_as_na` must be TRUE or FALSE")
 })
+
+test_that("split labels move from the title to a group column", {
+  hdr <- "\\trowd\\trhdr\\cellx1000\\cellx2000\\pard\\intbl Term\\cell N\\cell\\row"
+  head_of <- function(label) {
+    paste0("{\\header\\pard Table 1 AE\\par Safety Population\\par ", label, "\\par}")
+  }
+  f <- rtf_tmp(paste0(
+    head_of("Cardiac"), hdr, rtf_row("Tachycardia", "3"),
+    "\\sect", head_of("Gastro"), hdr, rtf_row("Nausea", "2"), rtf_row("Vomiting", "1")
+  ))
+
+  df <- rtf_to_df(f, include_header = TRUE)
+  expect_equal(names(df), c("group", "Term", "N"))
+  expect_equal(df$group, c("Cardiac", "Gastro", "Gastro"))
+  expect_equal(attr(df, "title"), c("Table 1 AE", "Safety Population"))
+
+  t2 <- rtf_to_df(f, table_index = 2L)
+  expect_equal(names(t2), c("group", "V1", "V2"))
+  expect_equal(t2$group, c("Gastro", "Gastro"))
+  expect_equal(attr(t2, "title"), c("Table 1 AE", "Safety Population"))
+})
+
+test_that("tables with different numbered titles get no group column", {
+  path <- system.file("extdata", "example_ae_tables.rtf", package = "otter")
+  expect_false("group" %in% names(rtf_to_df(path, table_index = 1L)))
+})
