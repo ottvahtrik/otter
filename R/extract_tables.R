@@ -41,26 +41,93 @@ is_numbered_title <- function(x) {
   grepl(pat, x, ignore.case = TRUE, perl = TRUE)
 }
 
+# Splits title lines that start the same into the shared text (`stem`) and the
+# different ends (`rest`). The cut is after the last shared ":" or dash, or
+# else after at least three shared words. NULL when there is no such cut.
+split_stem <- function(lines) {
+  words <- strsplit(lines, "[[:space:]]+")
+  # Every line must keep at least one word of its own.
+  len <- min(lengths(words)) - 1L
+  same <- vapply(seq_len(len), function(i) {
+    length(unique(vapply(words, `[[`, "", i))) == 1L
+  }, logical(1L))
+  n <- sum(cumprod(same))
+  head <- words[[1L]][seq_len(n)]
+  sep <- grep("(:|^[-\u2013\u2014])$", head)
+  if (length(sep) > 0L) {
+    n <- max(sep)
+  } else if (n < 3L) {
+    return(NULL)
+  }
+  stem <- sub("[[:space:]:,;(\u2013\u2014-]+$", "", paste(head[seq_len(n)], collapse = " "))
+  if (!nzchar(stem)) {
+    return(NULL)
+  }
+  rest <- vapply(words, function(w) paste(w[-seq_len(n)], collapse = " "), character(1L))
+  list(stem = stem, rest = rest)
+}
+
+# A split label is often left-aligned below a centred title. Lines like that
+# below the numbered title line move from the title to the table's `labels`.
+move_left_labels <- function(tables, centred, left) {
+  lapply(tables, function(tb) {
+    first <- which(is_numbered_title(tb$title))[1L]
+    if (is.na(first) || !tb$title[[first]] %in% centred) {
+      return(tb)
+    }
+    own <- seq_along(tb$title) > first & tb$title %in% setdiff(left, centred)
+    tb$labels <- tb$title[own & !is_continued_line(tb$title)]
+    tb$title <- tb$title[!own]
+    tb
+  })
+}
+
+is_continued_line <- function(x) {
+  grepl("^\\(?cont(inued|'d|\\.)?\\)?$", x, ignore.case = TRUE, perl = TRUE)
+}
+
 # One output can be split into several tables, for example by type of adverse
 # event, with the split label among the title lines. Tables that share a
-# numbered title line are compared: lines found in all of them stay in the
-# title, the other lines move to the "label" attribute of each body row.
+# title number ("Table 14.3.1") are compared: lines found in all of them stay in
+# the title, the other lines move to the table's `labels`.
+# Of a line that only ends differently, the shared start stays in the title.
 move_split_labels <- function(tables) {
   key <- vapply(tables, function(tb) {
-    tb$title[is_numbered_title(tb$title)][1L]
+    words <- strsplit(tb$title[is_numbered_title(tb$title)][1L], "[[:space:]]+")[[1L]]
+    tolower(sub("[:.,-]+$", "", paste(words[1:2], collapse = " ")))
   }, character(1L))
+  key[!vapply(tables, function(tb) any(is_numbered_title(tb$title)), logical(1L))] <- NA
   for (k in unique(key[!is.na(key)])) {
     part <- which(key %in% k)
     if (length(part) < 2L) next
-    common <- Reduce(intersect, lapply(tables[part], `[[`, "title"))
-    for (i in part) {
-      own <- setdiff(tables[[i]]$title, common)
-      continued <- "^\\(?cont(inued|'d|\\.)?\\)?$"
-      own <- own[!grepl(continued, own, ignore.case = TRUE, perl = TRUE)]
-      tables[[i]]$title <- tables[[i]]$title[tables[[i]]$title %in% common]
-      if (length(own) == 0L) next
-      label <- paste(own, collapse = " ")
-      tables[[i]]$body_rows <- lapply(tables[[i]]$body_rows, `attr<-`, "label", label)
+    titles <- lapply(tables[part], `[[`, "title")
+    common <- Reduce(intersect, titles)
+    own <- lapply(titles, function(x) {
+      x <- setdiff(x, common)
+      x[!is_continued_line(x)]
+    })
+    # Lines at the same position in each part can share their start.
+    stems <- character(0)
+    if (length(unique(lengths(own))) == 1L) {
+      for (j in seq_along(own[[1L]])) {
+        lines <- vapply(own, `[[`, "", j)
+        cut <- split_stem(lines)
+        if (is.null(cut)) next
+        for (p in seq_along(part)) {
+          titles[[p]][titles[[p]] == lines[[p]]] <- cut$stem
+          own[[p]][[j]] <- cut$rest[[p]]
+        }
+        stems <- c(stems, cut$stem)
+      }
+    }
+    # Different numbered lines with no shared start are different outputs.
+    numbered <- unlist(own)[is_numbered_title(unlist(own))]
+    if (length(numbered) > 0L) next
+    for (p in seq_along(part)) {
+      i <- part[[p]]
+      tables[[i]]$title <- unique(titles[[p]][titles[[p]] %in% c(common, stems)])
+      if (length(own[[p]]) == 0L) next
+      tables[[i]]$labels <- c(tables[[i]]$labels, own[[p]])
     }
   }
   tables
@@ -160,6 +227,12 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
   sect_no <- 0L
   sect_header <- list() # page header lines per section number (name = "0", "1", ...)
   sect_footer <- list()
+
+  # --- alignment ---
+  align <- "l" # \ql, \qc, \qr or \qj of the current paragraph; \pard resets
+  centred_lines <- character(0)
+  left_lines <- character(0)
+  hf_start <- 1L # first element of hf_parts in the current header paragraph
 
   # --- unicode handling ---
   uc_skip <- 1L
@@ -307,9 +380,19 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
     hi_surrogate <<- NA_integer_
   }
 
+  note_alignment <- function(parts) {
+    lines <- text_to_lines(paste(parts, collapse = ""))
+    if (align == "c") {
+      centred_lines <<- c(centred_lines, lines)
+    } else if (align == "l") {
+      left_lines <<- c(left_lines, lines)
+    }
+  }
+
   flush_para <- function() {
     para_parts <<- c(para_parts, take_hex())
     lines <- text_to_lines(paste(para_parts, collapse = ""))
+    note_alignment(para_parts)
     if (length(lines) > 0L) {
       para_text <<- c(para_text, lines)
       para_after_row <<- c(para_after_row, rep(length(all_rows), length(lines)))
@@ -321,6 +404,7 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
 
   flush_hf <- function() {
     hf_parts <<- c(hf_parts, take_hex())
+    note_alignment(hf_parts[seq_along(hf_parts) >= hf_start])
     lines <- text_to_lines(paste(hf_parts, collapse = ""), bare = TRUE)
     key <- as.character(sect_no)
     if (hf_kind == "header") {
@@ -389,6 +473,7 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
         hf_depth <- group_depth
         hf_kind <- if (trimmed %in% .HEADER_DEST) "header" else "footer"
         hf_parts <- character(0)
+        hf_start <- 1L
         prev_open_brace <- FALSE
         next
       }
@@ -404,10 +489,19 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
 
     if (skip_depth >= 0L && group_depth >= skip_depth) next
 
+    if (trimmed == "\\pard") {
+      align <- "l"
+    } else if (trimmed %in% c("\\ql", "\\qc", "\\qr", "\\qj")) {
+      align <- substr(trimmed, 3L, 3L)
+    }
+
     # -- Page header / footer text --------------------------------------------
     if (hf_depth >= 0L) {
       if (trimmed %in% c("\\par", "\\line", "\\cell", "\\row")) {
-        hf_parts <- c(hf_parts, take_hex(), "\n")
+        hf_parts <- c(hf_parts, take_hex())
+        note_alignment(hf_parts[seq_along(hf_parts) >= hf_start])
+        hf_parts <- c(hf_parts, "\n")
+        hf_start <- length(hf_parts) + 1L
       } else {
         hf_parts <- c(hf_parts, decode_text(t, trimmed))
       }
@@ -497,6 +591,7 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
         if (!nzchar(gsub("[\\s\\x{00A0}]", "", cell_text, perl = TRUE))) {
           cell_text <- ""
         }
+        note_alignment(cell_text)
         if (is_cont) {
           current_row <- c(current_row, list(""))
         } else {
@@ -734,7 +829,14 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
     )
   }
 
+  all_tables <- move_left_labels(all_tables, centred_lines, left_lines)
   all_tables <- move_split_labels(all_tables)
+  all_tables <- lapply(all_tables, function(tb) {
+    if (length(tb$labels) > 0L) {
+      tb$body_rows <- lapply(tb$body_rows, `attr<-`, "label", paste(tb$labels, collapse = " "))
+    }
+    tb
+  })
 
   # Global result (all tables merged) -- used when table_index is NULL.
   # Tables are merged when they have the same column count; tables with a

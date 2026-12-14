@@ -480,3 +480,44 @@ test_that("tables with different numbered titles get no group column", {
   path <- system.file("extdata", "example_ae_tables.rtf", package = "otter")
   expect_false("group" %in% names(rtf_to_df(path, table_index = 1L)))
 })
+
+test_that("title lines that end differently keep their shared start in the title", {
+  hdr <- "\\trowd\\trhdr\\cellx1000\\cellx2000\\pard\\intbl Term\\cell N\\cell\\row"
+  two_parts <- function(first, second) {
+    head_of <- function(x) paste0("{\\header", paste0("\\pard ", x, "\\par", collapse = ""), "}")
+    rtf_tmp(paste0(head_of(first), hdr, rtf_row("x", "1"), "\\sect", head_of(second), hdr, rtf_row("y", "2")))
+  }
+
+  df <- rtf_to_df(two_parts(c("Table 1 AE", "Organ Class: Cardiac disorders"), c("Table 1 AE", "Organ Class: Eye")))
+  expect_equal(df$group, c("Cardiac disorders", "Eye"))
+  expect_equal(attr(df, "title"), c("Table 1 AE", "Organ Class"))
+
+  df <- rtf_to_df(two_parts("Table 14.3.1 Adverse Events - Cardiac", "Table 14.3.1 Adverse Events - Eye"))
+  expect_equal(df$group, c("Cardiac", "Eye"))
+  expect_equal(attr(df, "title"), "Table 14.3.1 Adverse Events")
+
+  # Same number, but nothing to cut: the titles are left as they are.
+  df <- rtf_to_df(two_parts("Table 1 Demography", "Table 1 Exposure"))
+  expect_false("group" %in% names(df))
+})
+
+test_that("left-aligned lines below a centred numbered title move to the group column", {
+  line <- function(x, q) paste0("{\\pard\\", q, " ", x, "\\par}")
+  body <- rtf_row("x", "1")
+  centred <- paste0(line("Table 1 AE", "qc"), line("Safety Population", "qc"))
+
+  f <- rtf_tmp(paste0(centred, line("Organ Class: Eye", "ql"), body))
+  df <- rtf_to_df(f)
+  expect_equal(df$group, "Organ Class: Eye")
+  expect_equal(attr(df, "title"), c("Table 1 AE", "Safety Population"))
+
+  # The same in a page header.
+  f <- rtf_tmp(paste0("{\\header ", centred, line("Eye", "ql"), "}", body))
+  expect_equal(rtf_to_df(f)$group, "Eye")
+
+  # A left-aligned title leaves left-aligned lines where they are.
+  f <- rtf_tmp(paste0(line("Table 1 AE", "ql"), line("Eye", "ql"), body))
+  df <- rtf_to_df(f)
+  expect_false("group" %in% names(df))
+  expect_equal(attr(df, "title"), c("Table 1 AE", "Eye"))
+})

@@ -103,12 +103,24 @@ Without a numbered title, all page header lines are returned.
 
 \section{Split tables}{
 
-One output can be split into several tables, for example by type of adverse
+Split labels are moved from the title to a new first column, \code{group}, so each
+row keeps its label. They are found in two ways.
+
+A left-aligned line below a centred, numbered title (such as
+\code{r2rtf::rtf_subline()} below \code{rtf_title()}) is a split label. This also works
+for a single table, and it applies to any such line, for example a
+left-aligned "Safety Population".
+
+Otherwise the parts are compared. One output can be split into several tables, for example by type of adverse
 event, with a split label next to the title. When two or more tables share
-the same numbered title line, title lines found in all of them stay in the
-\code{"title"} attribute. The other lines are moved to a new first column,
-\code{group}, so each row keeps its label. This also applies with \code{table_index}.
-Without a shared numbered title, no column is added.
+the same title number (such as "Table 14.3.1"), title lines found in all of
+them stay in the \code{"title"} attribute, and the other lines go to \code{group}. This
+also applies with \code{table_index}.
+
+A line that only ends differently, such as "Adverse Events - Cardiac", is cut:
+the shared start stays in the title and the end goes to \code{group}. The cut is
+after the last shared colon or dash, or else after at least three shared
+words.
 }
 
 \section{Limitations}{
