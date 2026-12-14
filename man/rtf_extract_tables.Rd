@@ -28,8 +28,9 @@ State machine over the token vector produced by \code{\link[=rtf_tokenize]{rtf_t
 \details{
 Text outside tables is collected as paragraphs. Paragraphs before a table
 become its title, paragraphs after it its footnotes. Text in page header
-(\verb{\\header*}) groups is added to every table's title, text in page footer
-(\verb{\\footer*}) groups to every table's footnotes. Rows that are neither
+(\verb{\\header*}) groups is added to every table's title, without the lines above
+a numbered title ("Table 1 ..."). Text in page footer (\verb{\\footer*}) groups is
+added to every table's footnotes. Rows that are neither
 header nor body rows (typically single-cell rows spanning the table width)
 count as title lines when they come before the table and as footnote lines
 when they come after its last body row.

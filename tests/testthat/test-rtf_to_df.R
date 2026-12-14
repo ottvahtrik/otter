@@ -124,6 +124,32 @@ test_that("page header and footer text become title and footnotes", {
   expect_equal(attr(df, "footnotes"), c("BP = blood pressure.", "HR = heart rate."))
 })
 
+test_that("page header lines above a numbered title are left out of the title", {
+  path <- test_path("fixtures", "page_header_running_lines.rtf")
+
+  df <- rtf_to_df(path, include_header = TRUE)
+  expect_identical(attr(df, "title"), "Table 14.1.1 Vital Signs")
+  expect_identical(attr(rtf_to_df(path, table_index = 1L), "title"), "Table 14.1.1 Vital Signs")
+  expect_equal(df$Parameter, "Systolic BP")
+  expect_equal(attr(df, "footnotes"), "BP = blood pressure.")
+})
+
+test_that("drop_running_header() keeps subtitles, body lines and unnumbered titles", {
+  expect_equal(
+    drop_running_header(c("Sponsor", "LISTING A.1 Labs", "Safety Population")),
+    c("LISTING A.1 Labs", "Safety Population")
+  )
+  # Title in a paragraph below a page header that has only running lines.
+  expect_equal(drop_running_header(c("Sponsor", "Protocol"), c("Intro", "Table 1 Demog")), c("Intro", "Table 1 Demog"))
+  # No numbered title: nothing is dropped.
+  expect_equal(drop_running_header(c("Sponsor", "Vital Signs")), c("Sponsor", "Vital Signs"))
+  expect_equal(
+    drop_running_header(c("Sponsor", "Table of results"), "Vital Signs"),
+    c("Sponsor", "Table of results", "Vital Signs")
+  )
+  expect_length(drop_running_header(NULL), 0L)
+})
+
 test_that("starred destinations inside cells are skipped", {
   df <- rtf_to_df(test_path("fixtures", "sas_header_footer.rtf"))
   expect_false(any(grepl("IDX", unlist(df), fixed = TRUE)))

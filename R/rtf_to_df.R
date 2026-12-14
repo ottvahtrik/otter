@@ -37,6 +37,11 @@
 #' table's own title and footnotes; otherwise they combine those of all
 #' tables. Page header and footer text applies to every table.
 #'
+#' Page headers can hold other lines above the title, such as the sponsor or
+#' the protocol. When the title is numbered ("Table 14.1.1", "Listing 2",
+#' "Figure 3", "Appendix A1"), the page header lines above it are left out.
+#' Without a numbered title, all page header lines are returned.
+#'
 #' @section Limitations:
 #' `rtf_to_df()` reads the text of the table cells. It does not read the
 #' layout or the formatting. Keep these points in mind:

@@ -35,14 +35,32 @@ text_to_lines <- function(text, bare = FALSE) {
   lines[nzchar(lines) & !is_page_number_line(lines, bare)]
 }
 
+# Page headers often start with running lines (sponsor, protocol, status) above
+# the real title. When a title line is numbered ("Table 14.1.1 ..."), drop the
+# page header lines above it. Without a numbered line nothing can be told apart,
+# so all lines are kept. `body_lines` (title lines from outside the page header)
+# are always kept.
+drop_running_header <- function(header_lines, body_lines = character(0)) {
+  pat <- "^(table|listing|figure|appendix)\\s+([a-z][.-]?)?[0-9]"
+  is_numbered <- function(x) grepl(pat, x, ignore.case = TRUE, perl = TRUE)
+  first <- which(is_numbered(header_lines))
+  if (length(first) > 0L) {
+    header_lines <- header_lines[first[[1L]]:length(header_lines)]
+  } else if (any(is_numbered(body_lines))) {
+    header_lines <- character(0)
+  }
+  unique(c(header_lines, body_lines))
+}
+
 #' Extract table rows, titles and footnotes from a tokenized RTF stream
 #'
 #' State machine over the token vector produced by [rtf_tokenize()].
 #'
 #' Text outside tables is collected as paragraphs. Paragraphs before a table
 #' become its title, paragraphs after it its footnotes. Text in page header
-#' (`\header*`) groups is added to every table's title, text in page footer
-#' (`\footer*`) groups to every table's footnotes. Rows that are neither
+#' (`\header*`) groups is added to every table's title, without the lines above
+#' a numbered title ("Table 1 ..."). Text in page footer (`\footer*`) groups is
+#' added to every table's footnotes. Rows that are neither
 #' header nor body rows (typically single-cell rows spanning the table width)
 #' count as title lines when they come before the table and as footnote lines
 #' when they come after its last body row.
@@ -504,7 +522,7 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
   if (n_rows == 0L) {
     return(list(
       header_rows = list(), body_rows = list(),
-      title = header_lines, footnotes = footer_lines,
+      title = drop_running_header(header_lines), footnotes = footer_lines,
       all_tables = list()
     ))
   }
@@ -676,10 +694,10 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252") {
     all_tables[[gi]] <- list(
       header_rows = all_rows[cls$header_idx],
       body_rows = all_rows[body_idx],
-      title = unique(c(
+      title = drop_running_header(
         group_lines(sect_header, idx),
         collect_lines(if (length(title_items) >= gi) title_items[[gi]])
-      )),
+      ),
       footnotes = unique(c(
         collect_lines(if (length(foot_items) >= gi) foot_items[[gi]]),
         group_lines(sect_footer, idx)
