@@ -2,7 +2,7 @@
 % Please edit documentation in R/extract_tables.R
 \name{rtf_extract_tables}
 \alias{rtf_extract_tables}
-\title{Extract table rows from a tokenized RTF stream}
+\title{Extract table rows, titles and footnotes from a tokenized RTF stream}
 \usage{
 rtf_extract_tables(tokens, hex_encoding = "CP1252")
 }
@@ -13,16 +13,29 @@ rtf_extract_tables(tokens, hex_encoding = "CP1252")
 escapes. Detected from \verb{\\ansicpgN} by \code{detect_ansicpg()}. \strong{Default:} \code{"CP1252"}.}
 }
 \value{
-A list with three elements:
+A list with:
 \itemize{
 \item \code{header_rows} / \code{body_rows}: lists of character vectors (one per row;
-one element per cell) with all tables merged -- the existing single-table
-interface.
-\item \code{all_tables}: list of per-table \code{list(header_rows, body_rows)} for
-files that contain multiple logically distinct tables.
+one element per cell) with all tables merged.
+\item \code{title} / \code{footnotes}: character vectors of lines, all tables merged.
+\item \code{all_tables}: list of per-table
+\code{list(header_rows, body_rows, title, footnotes)}.
 }
 }
 \description{
 State machine over the token vector produced by \code{\link[=rtf_tokenize]{rtf_tokenize()}}.
+}
+\details{
+Text outside tables is collected as paragraphs. Paragraphs before a table
+become its title, paragraphs after it its footnotes. Text in page header
+(\verb{\\header*}) groups is added to every table's title, text in page footer
+(\verb{\\footer*}) groups to every table's footnotes. Rows that are neither
+header nor body rows (typically single-cell rows spanning the table width)
+count as title lines when they come before the table and as footnote lines
+when they come after its last body row.
+
+Rows separated only by formatting, page breaks, or a repeat of the
+current table's title belong to the same table (pagination). Any other
+text between rows starts a new table.
 }
 \keyword{internal}

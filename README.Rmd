@@ -53,3 +53,12 @@ select one of them:
 multi_path <- system.file("extdata", "multi_table_example.rtf", package = "otter")
 rtf_to_df(multi_path, include_header = TRUE, table_index = 2L)
 ```
+
+The table's title and footnotes are returned as attributes of the data frame:
+
+```{r title-footnotes-example}
+ae_path <- system.file("extdata", "example_ae_tables.rtf", package = "otter")
+ae <- rtf_to_df(ae_path, include_header = TRUE, table_index = 1L)
+attr(ae, "title")
+attr(ae, "footnotes")
+```

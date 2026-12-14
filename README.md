@@ -55,3 +55,16 @@ rtf_to_df(multi_path, include_header = TRUE, table_index = 2L)
 #>   C D
 #> 1 3 4
 ```
+
+The table’s title and footnotes are returned as attributes of the data
+frame:
+
+``` r
+ae_path <- system.file("extdata", "example_ae_tables.rtf", package = "otter")
+ae <- rtf_to_df(ae_path, include_header = TRUE, table_index = 1L)
+attr(ae, "title")
+#> [1] "Table 1: Adverse Events by Treatment Group (dummy data)"
+#> [2] "Safety population"
+attr(ae, "footnotes")
+#> [1] "Dummy data for testing. Values are n (%)."
+```

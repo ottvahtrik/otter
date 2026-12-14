@@ -9,7 +9,9 @@ rtf_to_df(
   include_header = FALSE,
   header_row = NULL,
   encoding = "UTF-8",
-  table_index = NULL
+  table_index = NULL,
+  drop_empty_rows = FALSE,
+  empty_as_na = FALSE
 )
 }
 \arguments{
@@ -21,7 +23,9 @@ the first body row is used as column names and dropped from the data. \strong{De
 
 \item{header_row}{Integer scalar. Which header row to use as
 column names when \code{include_header = TRUE} and there are multiple detected header
-rows. Defaults to the last header row. Use \code{1L} for the first header row. \strong{Default:} \code{NULL}}
+rows. Defaults to the last header row. Use \code{1L} for the first header row.
+A value larger than the number of header rows is an error, and a value
+with no detected header rows gives a warning. \strong{Default:} \code{NULL}}
 
 \item{encoding}{Character scalar. Encoding passed to
 \code{\link[=readLines]{readLines()}} when reading the RTF file. Use \code{"latin1"} for older SAS RTF
@@ -30,14 +34,28 @@ that is not UTF-8. \strong{Default:} \code{"UTF-8"}}
 \item{table_index}{Integer scalar. Index of the table to
 extract when the RTF contains multiple distinct tables. \code{1L} selects the
 first table, \code{2L} the second, etc. \code{NULL} merges all tables. \strong{Default:} \code{NULL}}
+
+\item{drop_empty_rows}{Logical scalar. If \code{TRUE}, body rows in which every
+cell is empty (such as blank spacer rows between groups) are removed.
+Rows with at least one non-empty cell are always kept. Rows are removed
+before the first body row is promoted to column names. Keep \code{FALSE} to
+preserve blank rows and the row positions of the original table.
+\strong{Default:} \code{FALSE}}
+
+\item{empty_as_na}{Logical scalar. If \code{TRUE}, empty cells are returned as
+\code{NA} instead of \code{""}. Column names are not affected. \strong{Default:} \code{FALSE}}
 }
 \value{
 A \code{data.frame} with one row per body row and one column per cell. All
-values are character strings; empty cells (\code{""}) are returned as \code{NA}. Column names are \code{V1}, \code{V2}, ... unless
-\code{include_header = TRUE}.
+values are character strings; empty cells are returned as \code{""}, or as \code{NA}
+when \code{empty_as_na = TRUE}. Column names are \code{V1}, \code{V2}, ... unless
+\code{include_header = TRUE}. The \code{"title"} and \code{"footnotes"} attributes hold
+the table's title and footnote lines (see the \emph{Title and footnotes}
+section).
 }
 \description{
-Reads an RTF file and returns a \code{data.frame} of the body cell values.
+Reads an RTF file and returns a \code{data.frame} of the body cell values, with
+the table's title and footnotes attached as attributes.
 }
 \details{
 Header rows are detected automatically via \verb{\\trhdr} (explicit; Word/SAS) or via
@@ -52,12 +70,89 @@ table width as a single cell).
 When an RTF file contains multiple logically distinct tables (separated by
 paragraph text), use \code{table_index} to select a specific one. The default
 (\code{NULL}) merges all tables into a single data frame, which is the correct
-behaviour for paginated single-table outputs.
+behaviour for paginated single-table outputs. Rows separated only by page
+breaks, formatting, or a repeat of the table's title are treated as one
+table.
 }
+\section{Title and footnotes}{
+
+The title and footnotes are returned as the \code{"title"} and \code{"footnotes"}
+attributes of the data frame, read with \code{attr(df, "title")} and
+\code{attr(df, "footnotes")}. Each is a character vector with one element per
+line, or \code{character(0)} when none is found. They are collected from:
+\itemize{
+\item \strong{Title:} text paragraphs before the table (as written by r2rtf or by
+SAS with \code{BODYTITLE}), page header text (SAS default), and single-cell
+rows above the column header.
+\item \strong{Footnotes:} single-cell rows after the last body row (r2rtf
+footnotes), text paragraphs after the table (r2rtf source lines), and
+page footer text.
+}
+
+Lines repeated on every page are kept once, and page-numbering lines such
+as "Page 1 of 3" are dropped. With \code{table_index}, the attributes hold that
+table's own title and footnotes; otherwise they combine those of all
+tables. Page header and footer text applies to every table.
+}
+
+\section{Limitations}{
+
+\code{rtf_to_df()} reads the text of the table cells. It does not read the
+layout or the formatting. Keep these points in mind:
+\itemize{
+\item \strong{Text only.} Bold, italic, colours, borders and font changes are
+dropped. Cell values are always character strings.
+\item \strong{Merged cells.} Cells merged with \verb{\\clmrg} or \verb{\\clvmrg} give empty
+cells after the first cell. A header label that spans several
+columns (a wider \verb{\\cellx}, as in r2rtf and SAS) goes to the first column
+it covers; the other columns of the span get the default names \verb{V<n>}.
+\item \strong{Rows with fewer cells.} Rows inside a table that have fewer cells than
+the body (group labels, such as r2rtf \code{page_by} or SAS group rows) are
+kept as body rows. The label is in the first column, and the other
+columns are empty. Rows above the header, and rows after the last body
+row, are read as title and footnote lines.
+\item \strong{Page edges.} A one-cell row at the end or start of a page is a
+footnote or title only when the same text is repeated elsewhere in the
+table. A footnote that occurs once in the middle of a table is read as a
+body row.
+\item \strong{Several tables.} With \code{table_index = NULL}, only the tables with the
+most common column count are merged. Other tables are left out, and a
+warning says so. Use \code{table_index} for those tables. A new table starts
+when the text between rows changes (not for page breaks or repeated
+titles), or when a new section has a different page header.
+\item \strong{Header detection.} Header rows must carry \verb{\\trhdr}, or the r2rtf
+\verb{\\clvertalb} marker. Other files get no header rows. With
+\code{include_header = TRUE}, the first body row becomes the column names.
+\item \strong{Nested tables, hidden text, fields.} A nested table is joined into the
+cell that holds it, as flat text. Hidden text (\verb{\\v}) is dropped, and
+hidden text ends at the end of its cell. Field codes (\verb{\\fldinst}) are
+dropped. Only the field result is kept.
+\item \strong{Pictures and objects} (\verb{\\pict}, \verb{\\object}), footnotes of the RTF
+itself (\verb{\\footnote}) and comments are ignored.
+\item \strong{Characters.} \verb{\\'XX} escapes use the code page from \verb{\\ansicpgN}
+(or \verb{\\mac}, \verb{\\pc}, \verb{\\pca}). If R cannot read that code page, CP1252 is
+used. Per-font character sets (\verb{\\fcharset}) are not used. Characters in
+the file itself must be in \code{encoding}. Writers that do not escape \verb{\{},
+\verb{\}} or \verb{\\} in cell text (r2rtf 1.3.x) give wrong text for those
+characters, because the RTF file is already damaged.
+\item \strong{Damaged files.} A file that ends inside a table row loses the last
+row, and a warning says so.
+\item \strong{Titles and footnotes.} Lines are found by their position, not by
+their meaning. Page-number lines ("Page 1 of 3") are dropped, and so are
+lone numbers in page headers and footers. Check the \code{"title"} and
+\code{"footnotes"} attributes when the exact text matters.
+}
+}
+
 \examples{
 path <- system.file("extdata", "example.rtf", package = "otter")
 rtf_to_df(path)
 rtf_to_df(path, include_header = TRUE)
+
+ae_path <- system.file("extdata", "example_ae_tables.rtf", package = "otter")
+ae <- rtf_to_df(ae_path, include_header = TRUE, table_index = 1L)
+attr(ae, "title")
+attr(ae, "footnotes")
 
 multi_path <- system.file("extdata", "multi_table_example.rtf", package = "otter")
 rtf_to_df(multi_path, include_header = TRUE, table_index = 2L)
