@@ -13,7 +13,7 @@ rtf_extract_tables(tokens, hex_encoding = "CP1252", split_labels = FALSE)
 escapes. Detected from \verb{\\ansicpgN} by \code{detect_ansicpg()}. \strong{Default:} \code{"CP1252"}.}
 
 \item{split_labels}{Logical scalar. If \code{TRUE}, split labels are moved from the
-titles to the \code{labels} of each table. \strong{Default:} \code{FALSE}}
+titles to the \code{labels} of each table. Always done for figures. \strong{Default:} \code{FALSE}}
 }
 \value{
 A list with:

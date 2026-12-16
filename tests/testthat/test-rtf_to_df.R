@@ -608,13 +608,13 @@ test_that("by default, split labels stay in the title and there is no group colu
   expect_error(rtf_to_df(f, group_column = NA), "`group_column` must be TRUE or FALSE")
 })
 
-test_that("by default, a figure keeps split labels in the title", {
+test_that("a figure has split labels in the group attribute, also by default", {
   line <- function(x, q) paste0("{\\pard\\", q, " ", x, "\\par}")
   picture <- "{\\pard\\qc{\\*\\shppict{\\pict\\pngblip 89504e47}}\\par}"
   f <- rtf_tmp(paste0(line("Figure 1 Change", "qc"), line("Eye", "ql"), picture))
   expect_warning(df <- rtf_to_df(f), "No table body rows")
-  expect_equal(attr(df, "title"), c("Figure 1 Change", "Eye"))
-  expect_null(attr(df, "group"))
+  expect_equal(attr(df, "title"), "Figure 1 Change")
+  expect_equal(attr(df, "group"), "Eye")
 })
 
 test_that("split labels of figures are found by comparing the pages, as for tables", {
@@ -630,20 +630,17 @@ test_that("split labels of figures are found by comparing the pages, as for tabl
     in_body <- paste0(text, note, collapse = "\\page ")
     in_header <- paste0("{\\header ", text, "}", note, collapse = "\\sect ")
     for (body in c(in_body, in_header)) {
-      df <- read(body, group_column = TRUE)
+      df <- read(body)
       expect_equal(attr(df, "title"), c("Figure 1 Change", "Adverse event"))
       expect_equal(attr(df, "group"), labels)
       expect_equal(attr(df, "footnotes"), "Note")
-
-      df <- read(body)
-      expect_equal(attr(df, "title"), c("Figure 1 Change", paste("Adverse event:", labels)))
-      expect_null(attr(df, "group"))
+      expect_identical(read(body, group_column = TRUE), df)
     }
   }
 
   # Figures with different numbers are different outputs.
   other <- paste0(line(c("Figure 1 Change", "Figure 2 Mean"), "ql"), picture, collapse = "\\page ")
-  df <- read(other, group_column = TRUE)
+  df <- read(other)
   expect_equal(attr(df, "title"), c("Figure 1 Change", "Figure 2 Mean"))
   expect_null(attr(df, "group"))
 })

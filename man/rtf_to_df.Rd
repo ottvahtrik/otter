@@ -52,7 +52,8 @@ preserve blank rows and the row positions of the original table.
 
 \item{group_column}{Logical scalar. If \code{TRUE}, split labels are returned in a
 first column \code{group} instead of the \code{"title"} attribute (see the \emph{Split
-tables} section). \strong{Default:} \code{FALSE}}
+tables} section). It has no effect on figures (see the \emph{Figures} section).
+\strong{Default:} \code{FALSE}}
 }
 \value{
 A \code{data.frame} with one row per body row and one column per cell, plus
@@ -139,10 +140,10 @@ words.
 
 A file with a picture and no table gives an empty data frame (with a warning)
 that still has the \code{"title"} and \code{"footnotes"} attributes. Text before the
-picture is the title, and text after it is the footnotes. With
-\code{group_column = TRUE}, split labels are in the \code{"group"} attribute, because
-there are no rows. They are found as for split tables: each page with a
-picture is one part.
+picture is the title, and text after it is the footnotes. Split labels are
+always in the \code{"group"} attribute and not in the title, whatever the value of
+\code{group_column}, because there are no rows. They are found as for split tables:
+each page with a picture is one part.
 }
 
 \section{Limitations}{

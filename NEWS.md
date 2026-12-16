@@ -10,8 +10,7 @@
     `group`, not in `"title"`. It is `FALSE` by default.
   * Keeps the lines that all parts share as the title, also when the title has no number.
   * Uses alignment too: below a centred title, left-aligned lines are split labels. Above it, they are left out.
-  * Returns the title and footnotes of figures, which have no table body. With `group_column = TRUE`, split labels are in the
-    `"group"` attribute.
+  * Returns the title and footnotes of figures, which have no table body. Split labels are always in the `"group"` attribute.
   * New `drop_empty_rows` argument removes rows where every cell is empty, such as blank spacer rows. It is `FALSE` by
     default.
   * New `empty_as_na` argument returns empty cells as `NA`. It is `FALSE` by default, so they stay `""`.

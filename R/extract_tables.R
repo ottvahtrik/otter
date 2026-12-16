@@ -175,7 +175,7 @@ drop_running_header <- function(header_lines, body_lines = character(0)) {
 #' @param hex_encoding iconv-compatible encoding used to decode `\'XX` hex
 #'   escapes. Detected from `\ansicpgN` by `detect_ansicpg()`. **Default:** `"CP1252"`.
 #' @param split_labels Logical scalar. If `TRUE`, split labels are moved from the
-#'   titles to the `labels` of each table. **Default:** `FALSE`
+#'   titles to the `labels` of each table. Always done for figures. **Default:** `FALSE`
 #' @return A list with:
 #'   * `header_rows` / `body_rows`: lists of character vectors (one per row;
 #'     one element per cell) with all tables merged.
@@ -716,6 +716,8 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252", split_labels = F
         list(title = drop_running_header(eff_lines(sect_header, part_sect[[p]]), before[part == p]))
       })
     }
+    # A figure has no rows, so its labels never need a column: always split.
+    split_labels <- split_labels || is_figure
     figures <- move_left_labels(figures, centred_lines, left_lines, split_labels)
     if (split_labels) figures <- move_split_labels(figures)
     return(list(
