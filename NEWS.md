@@ -31,6 +31,12 @@
   * Hidden text, field codes, nested tables and bookmarks no longer garble cell text.
   * Lone numbers in titles and footnotes, such as "2024", are no longer dropped.
   * Invalid `table_index` and `header_row` values now stop with a clear error.
+  * Large files with a non-ASCII character, such as a dash or "é", are no longer very slow to read.
+  * Picture data is no longer read as text when `\pict` is not the first word in its group.
+  * Throws an error when `path` does not end with the `.rtf` file extension, in any letter case.
+  * Throws an error when `encoding` is UTF-8 and the file has invalid UTF-8 bytes.
+  * `encoding` accepts only `"UTF-8"` and `"latin1"`, in any letter case. Other values, which had no effect before, are
+    now an error. `"latin1"` also reads Windows-1252 characters.
   * Now warns when it leaves out tables with a different column count, when it cannot use `header_row`, and when the
     file ends inside a row.
 

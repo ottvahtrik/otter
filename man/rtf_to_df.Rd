@@ -16,7 +16,8 @@ rtf_to_df(
 )
 }
 \arguments{
-\item{path}{Character scalar. Path to the \code{.rtf} file.}
+\item{path}{Character scalar. Path to the \code{.rtf} file. The path must end with
+\code{.rtf} (in any letter case), or the function stops with an error.}
 
 \item{include_header}{Logical scalar. If \code{TRUE}, column names
 are taken from the detected header row. When no header row is auto-detected,
@@ -28,9 +29,12 @@ rows. Defaults to the last header row. Use \code{1L} for the first header row.
 A value larger than the number of header rows is an error, and a value
 with no detected header rows gives a warning. \strong{Default:} \code{NULL}}
 
-\item{encoding}{Character scalar. Encoding passed to
-\code{\link[=readLines]{readLines()}} when reading the RTF file. Use \code{"latin1"} for older SAS RTF
-that is not UTF-8. \strong{Default:} \code{"UTF-8"}}
+\item{encoding}{Character scalar. Encoding of the RTF file: \code{"UTF-8"} or
+\code{"latin1"}, in any letter case. Any other value is an error. Use \code{"latin1"}
+for older SAS RTF that is not UTF-8. It also reads Windows-1252 characters,
+such as long dashes and curly quotes. The five bytes that Windows-1252 does
+not define (81, 8D, 8F, 90, 9D) can appear as text such as \verb{<81>}.
+\strong{Default:} \code{"UTF-8"}}
 
 \item{table_index}{Integer scalar. Index of the table to
 extract when the RTF contains multiple distinct tables. \code{1L} selects the

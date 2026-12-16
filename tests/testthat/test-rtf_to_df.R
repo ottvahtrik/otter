@@ -57,11 +57,36 @@ test_that("header_row selects among multiple detected header rows", {
 test_that("encoding argument controls how non-UTF-8 bytes are decoded", {
   path <- test_path("fixtures", "latin1_table.rtf")
 
-  expect_error(rtf_to_df(path), "invalid")
+  expect_error(rtf_to_df(path), "invalid UTF-8 bytes.*latin1")
 
   df <- rtf_to_df(path, include_header = TRUE, encoding = "latin1")
   expect_equal(df$Value, "5")
   expect_equal(df$Name, "Caf\u00e9")
+})
+
+test_that("encoding accepts only UTF-8 and latin1, in any letter case", {
+  path <- test_path("fixtures", "latin1_table.rtf")
+
+  for (enc in list("windows-1252", "Latin-1", "UTF8", "unknown", "", NA_character_, NULL, 1, c("UTF-8", "latin1"))) {
+    expect_error(rtf_to_df(path, encoding = enc), "`encoding` must be \"UTF-8\" or \"latin1\"")
+  }
+  expect_error(rtf_to_df(path, encoding = "utf-8"), "invalid UTF-8 bytes")
+  expect_equal(rtf_to_df(path, encoding = "LATIN1"), rtf_to_df(path, encoding = "latin1"))
+})
+
+test_that("latin1 reads Windows-1252 characters", {
+  f <- tempfile(fileext = ".rtf")
+  on.exit(unlink(f))
+  writeBin(
+    c(
+      charToRaw("{\\rtf1\\ansi\n\\trowd\\cellx1000\\cellx2000\\intbl A"), as.raw(0x96),
+      charToRaw("B\\cell 5\\cell\\row\n}")
+    ),
+    f
+  )
+
+  expect_error(rtf_to_df(f), "first on line 2")
+  expect_equal(rtf_to_df(f, encoding = "latin1")[[1]], "A\u2013B")
 })
 
 test_that("a file with no table rows warns and returns an empty data frame", {
@@ -590,4 +615,62 @@ test_that("by default, a figure keeps split labels in the title", {
   expect_warning(df <- rtf_to_df(f), "No table body rows")
   expect_equal(attr(df, "title"), c("Figure 1 Change", "Eye"))
   expect_null(attr(df, "group"))
+})
+
+test_that("picture data is not read as text, also when \\pict is not first in its group", {
+  line <- function(x) paste0("{\\pard\\qc ", x, "\\par}")
+  for (picture in c("{\\pict\\pngblip 89504e47}", "{\\qc\\pict\\pngblip 89504e47}")) {
+    figure <- rtf_tmp(paste0(line("Figure 1 Change"), picture, "\\par ", line("Note")))
+    expect_warning(df <- rtf_to_df(figure), "No table body rows")
+    expect_equal(dim(df), c(0L, 0L))
+    expect_equal(attr(df, "title"), "Figure 1 Change")
+    expect_equal(attr(df, "footnotes"), "Note")
+
+    # A picture (such as a logo) in a file with a table: the table is returned.
+    mixed <- rtf_tmp(paste0(picture, "\\par ", line("Table 1 AE"), rtf_row("x", "1"), line("Note")))
+    expect_no_warning(df <- rtf_to_df(mixed))
+    expect_equal(df$V2, "1")
+    expect_equal(attr(df, "title"), "Table 1 AE")
+  }
+})
+
+test_that("tokens are the same for non-ASCII text", {
+  expect_equal(
+    rtf_tokenize("{\\b \u00e9\u2013 x\\\u00e9\\'96\n\\~\U0001F600}"),
+    c("{", "\\b ", "\u00e9\u2013 x", "\\\u00e9", "\\'", "96", "\\~", "\U0001F600", "}")
+  )
+})
+
+test_that("one non-ASCII character does not make a large figure file slow", {
+  skip_on_cran()
+  data <- paste(rep(strrep("0123456789abcdef", 8L), 20000L), collapse = "\n")
+  f <- tempfile(fileext = ".rtf")
+  on.exit(unlink(f))
+  writeLines(
+    paste0("{\\rtf1\\ansi {\\pard Figure 1 A\u2013B\\par}{\\pict\\pngblip ", data, "}{\\pard Note\\par}}"),
+    f,
+    useBytes = TRUE
+  )
+  # This took more than 30 seconds before; now it takes less than a second.
+  time <- system.time(expect_warning(df <- rtf_to_df(f), "No table body rows"))[["elapsed"]]
+  expect_lt(time, 15)
+  expect_equal(attr(df, "title"), "Figure 1 A\u2013B")
+})
+
+test_that("a path without the .rtf extension is an error", {
+  source <- test_path("fixtures", "trhdr_table.rtf")
+  for (ext in c(".txt", "", "_rtf", ".rtf.bak")) {
+    f <- tempfile(fileext = ext)
+    file.copy(source, f)
+    expect_error(rtf_to_df(f), "`path` must end with the .rtf file extension")
+  }
+})
+
+test_that("the .rtf extension check ignores letter case", {
+  source <- test_path("fixtures", "trhdr_table.rtf")
+  for (ext in c(".rtf", ".RTF", ".Rtf")) {
+    f <- tempfile(fileext = ext)
+    file.copy(source, f)
+    expect_no_warning(rtf_to_df(f))
+  }
 })

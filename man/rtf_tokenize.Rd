@@ -17,4 +17,10 @@ Splits an RTF string into control words, control symbols, group braces, and
 plain-text runs. Newlines are not tokenized (they are insignificant whitespace
 in RTF between tokens).
 }
+\details{
+The text is matched by bytes, not characters. Every token boundary is an
+ASCII character, so the tokens are the same, but one non-ASCII character in a
+large file (such as a dash in a file with figures) no longer makes the time
+grow with the square of the file size.
+}
 \keyword{internal}

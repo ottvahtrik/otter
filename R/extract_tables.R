@@ -502,6 +502,9 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252", split_labels = F
         pict_row[[key]] <- length(all_rows)
       }
     }
+    # Some writers put \pict after other words in its group. The picture data
+    # fills the rest of the group and is never text.
+    if (trimmed == "\\pict" && skip_depth < 0L && group_depth > 1L) skip_depth <- group_depth
 
     if (trimmed == "\\*") {
       # {\*\dest ...}: skip the group that was just opened

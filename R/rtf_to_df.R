@@ -118,7 +118,8 @@
 #'   lone numbers in page headers and footers. Check the `"title"` and
 #'   `"footnotes"` attributes when the exact text matters.
 #'
-#' @param path Character scalar. Path to the `.rtf` file.
+#' @param path Character scalar. Path to the `.rtf` file. The path must end with
+#'   `.rtf` (in any letter case), or the function stops with an error.
 #' @param include_header Logical scalar. If `TRUE`, column names
 #'   are taken from the detected header row. When no header row is auto-detected,
 #'   the first body row is used as column names and dropped from the data. **Default:** `FALSE`
@@ -127,9 +128,12 @@
 #'   rows. Defaults to the last header row. Use `1L` for the first header row.
 #'   A value larger than the number of header rows is an error, and a value
 #'   with no detected header rows gives a warning. **Default:** `NULL`
-#' @param encoding Character scalar. Encoding passed to
-#'   [readLines()] when reading the RTF file. Use `"latin1"` for older SAS RTF
-#'   that is not UTF-8. **Default:** `"UTF-8"`
+#' @param encoding Character scalar. Encoding of the RTF file: `"UTF-8"` or
+#'   `"latin1"`, in any letter case. Any other value is an error. Use `"latin1"`
+#'   for older SAS RTF that is not UTF-8. It also reads Windows-1252 characters,
+#'   such as long dashes and curly quotes. The five bytes that Windows-1252 does
+#'   not define (81, 8D, 8F, 90, 9D) can appear as text such as `<81>`.
+#'   **Default:** `"UTF-8"`
 #' @param table_index Integer scalar. Index of the table to
 #'   extract when the RTF contains multiple distinct tables. `1L` selects the
 #'   first table, `2L` the second, etc. `NULL` merges all tables. **Default:** `NULL`
@@ -181,6 +185,9 @@ rtf_to_df <- function(path,
   if (!file.exists(path)) {
     stop("File not found: ", path, call. = FALSE)
   }
+  if (!grepl("\\.rtf$", path, ignore.case = TRUE)) {
+    stop("`path` must end with the .rtf file extension: ", path, call. = FALSE)
+  }
   if (!is.logical(include_header) || length(include_header) != 1L || is.na(include_header)) {
     stop("`include_header` must be TRUE or FALSE.", call. = FALSE)
   }
@@ -206,10 +213,33 @@ rtf_to_df <- function(path,
     stop("`group_column` must be TRUE or FALSE.", call. = FALSE)
   }
 
-  rtf_text <- paste(
-    readLines(path, encoding = encoding, warn = FALSE),
-    collapse = "\n"
-  )
+  # readLines() silently ignores any other encoding name.
+  supported <- c("UTF-8", "latin1")
+  encoding_index <- if (is.character(encoding) && length(encoding) == 1L) {
+    match(tolower(encoding), tolower(supported))
+  } else {
+    NA_integer_
+  }
+  if (is.na(encoding_index)) {
+    stop(
+      "`encoding` must be \"UTF-8\" or \"latin1\". For Windows-1252 files, use \"latin1\".",
+      call. = FALSE
+    )
+  }
+  encoding <- supported[encoding_index]
+
+  lines <- readLines(path, encoding = encoding, warn = FALSE)
+  if (encoding == "UTF-8") {
+    invalid <- which(!validUTF8(lines))
+    if (length(invalid) > 0L) {
+      stop(
+        "File '", path, "' contains invalid UTF-8 bytes (first on line ", invalid[1L],
+        "), for example a Windows-1252 dash. Try `encoding = \"latin1\"`.",
+        call. = FALSE
+      )
+    }
+  }
+  rtf_text <- paste(lines, collapse = "\n")
 
   # r2rtf writes {line} as a literal group for line breaks inside column header
   # text. Convert to the standard \line control word before tokenizing.
