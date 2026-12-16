@@ -234,7 +234,7 @@ rtf_to_df <- function(path,
     if (length(invalid) > 0L) {
       stop(
         "File '", path, "' contains invalid UTF-8 bytes (first on line ", invalid[1L],
-        "), for example a Windows-1252 dash. Try `encoding = \"latin1\"`.",
+        "). Try `encoding = \"latin1\"`.",
         call. = FALSE
       )
     }
