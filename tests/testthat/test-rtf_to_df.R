@@ -617,6 +617,37 @@ test_that("by default, a figure keeps split labels in the title", {
   expect_null(attr(df, "group"))
 })
 
+test_that("split labels of figures are found by comparing the pages, as for tables", {
+  line <- function(x, q) paste0("{\\pard\\", q, " ", x, "\\par}")
+  picture <- "{\\pard\\qc{\\*\\shppict{\\pict\\pngblip 89504e47}}\\par}"
+  labels <- c("Cardiac", "Eye", "Skin")
+  read <- function(body, ...) suppressWarnings(rtf_to_df(rtf_tmp(body), ...))
+
+  # Title and label have the same alignment, so only the comparison finds them.
+  for (q in c("ql", "qc")) {
+    text <- paste0(line("Figure 1 Change", q), line(paste("Adverse event:", labels), q))
+    note <- paste0(picture, line("Note", "ql"))
+    in_body <- paste0(text, note, collapse = "\\page ")
+    in_header <- paste0("{\\header ", text, "}", note, collapse = "\\sect ")
+    for (body in c(in_body, in_header)) {
+      df <- read(body, group_column = TRUE)
+      expect_equal(attr(df, "title"), c("Figure 1 Change", "Adverse event"))
+      expect_equal(attr(df, "group"), labels)
+      expect_equal(attr(df, "footnotes"), "Note")
+
+      df <- read(body)
+      expect_equal(attr(df, "title"), c("Figure 1 Change", paste("Adverse event:", labels)))
+      expect_null(attr(df, "group"))
+    }
+  }
+
+  # Figures with different numbers are different outputs.
+  other <- paste0(line(c("Figure 1 Change", "Figure 2 Mean"), "ql"), picture, collapse = "\\page ")
+  df <- read(other, group_column = TRUE)
+  expect_equal(attr(df, "title"), c("Figure 1 Change", "Figure 2 Mean"))
+  expect_null(attr(df, "group"))
+})
+
 test_that("picture data is not read as text, also when \\pict is not first in its group", {
   line <- function(x) paste0("{\\pard\\qc ", x, "\\par}")
   for (picture in c("{\\pict\\pngblip 89504e47}", "{\\qc\\pict\\pngblip 89504e47}")) {

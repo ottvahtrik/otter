@@ -70,7 +70,8 @@
 #' that still has the `"title"` and `"footnotes"` attributes. Text before the
 #' picture is the title, and text after it is the footnotes. With
 #' `group_column = TRUE`, split labels are in the `"group"` attribute, because
-#' there are no rows.
+#' there are no rows. They are found as for split tables: each page with a
+#' picture is one part.
 #'
 #' @section Limitations:
 #' `rtf_to_df()` reads the text of the table cells. It does not read the

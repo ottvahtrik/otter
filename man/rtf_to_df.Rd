@@ -141,7 +141,8 @@ A file with a picture and no table gives an empty data frame (with a warning)
 that still has the \code{"title"} and \code{"footnotes"} attributes. Text before the
 picture is the title, and text after it is the footnotes. With
 \code{group_column = TRUE}, split labels are in the \code{"group"} attribute, because
-there are no rows.
+there are no rows. They are found as for split tables: each page with a
+picture is one part.
 }
 
 \section{Limitations}{

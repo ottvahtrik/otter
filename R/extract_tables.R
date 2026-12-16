@@ -246,6 +246,7 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252", split_labels = F
   # For each page with a picture: lines and rows completed before the picture.
   pict_para <- list()
   pict_row <- list()
+  pict_sect <- integer(0)
 
   # --- unicode handling ---
   uc_skip <- 1L
@@ -500,6 +501,7 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252", split_labels = F
       if (is.null(pict_para[[key]])) {
         pict_para[[key]] <- length(para_text)
         pict_row[[key]] <- length(all_rows)
+        pict_sect <- c(pict_sect, sect_no)
       }
     }
     # Some writers put \pict after other words in its group. The picture data
@@ -672,9 +674,20 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252", split_labels = F
   # more. Its title is the text before the picture, its footnotes the text after.
   is_figure <- length(pict_para) > 0L && all(row_cell_counts <= 1L)
 
+  # Header/footer lines in force for section `s`: the latest definition made in
+  # section `s` or earlier.
+  eff_lines <- function(lst, s) {
+    keys <- as.integer(names(lst))
+    keys <- keys[keys <= s]
+    if (length(keys) == 0L) {
+      return(character(0))
+    }
+    lst[[as.character(max(keys))]]
+  }
+
   if (n_rows == 0L || is_figure) {
-    before <- character(0)
     after <- character(0)
+    figures <- list(list(title = drop_running_header(header_lines)))
     if (is_figure) {
       cells <- lapply(all_rows, function(r) text_to_lines(as.character(unlist(r))))
       text <- c(para_text, unlist(cells))
@@ -692,15 +705,24 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252", split_labels = F
       order_pos <- order(pos)
       before <- text[order_pos][is_before[order_pos]]
       after <- text[order_pos][!is_before[order_pos]]
+      # One title per page with a picture, so that split labels can be compared
+      # as for tables. Text on a page without a picture belongs to the next
+      # picture, or is a part of its own after the last one.
+      before_page <- as.integer(page[order_pos][is_before[order_pos]])
+      part <- findInterval(before_page - 1L, as.integer(names(pict_row))) + 1L
+      n_parts <- max(length(pict_row), part)
+      part_sect <- c(pict_sect, sect_no)
+      figures <- lapply(seq_len(n_parts), function(p) {
+        list(title = drop_running_header(eff_lines(sect_header, part_sect[[p]]), before[part == p]))
+      })
     }
-    figure <- list(list(title = drop_running_header(header_lines, before)))
-    figure <- move_left_labels(figure, centred_lines, left_lines, split_labels)
-    if (split_labels) figure <- move_split_labels(figure)
-    figure <- figure[[1L]]
+    figures <- move_left_labels(figures, centred_lines, left_lines, split_labels)
+    if (split_labels) figures <- move_split_labels(figures)
     return(list(
       header_rows = list(), body_rows = list(),
-      title = figure$title, footnotes = unique(c(after, footer_lines)),
-      labels = figure$labels,
+      title = unique(unlist(lapply(figures, `[[`, "title"))),
+      footnotes = unique(c(after, footer_lines)),
+      labels = unique(unlist(lapply(figures, `[[`, "labels"))),
       all_tables = list()
     ))
   }
@@ -730,16 +752,6 @@ rtf_extract_tables <- function(tokens, hex_encoding = "CP1252", split_labels = F
     items
   }
 
-# Header/footer lines in force for section `s`: the latest definition made in
-  # section `s` or earlier.
-  eff_lines <- function(lst, s) {
-    keys <- as.integer(names(lst))
-    keys <- keys[keys <= s]
-    if (length(keys) == 0L) {
-      return(character(0))
-    }
-    lst[[as.character(max(keys))]]
-  }
   group_lines <- function(lst, idx) {
     unique(unlist(lapply(unique(row_sects[idx]), function(s) eff_lines(lst, s))))
   }
